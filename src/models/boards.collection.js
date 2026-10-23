@@ -1,3 +1,4 @@
+`typescript migration begins`
 import { databases } from "../lib/server/config.js";
 import { db,boardsId } from "./name.js";
 

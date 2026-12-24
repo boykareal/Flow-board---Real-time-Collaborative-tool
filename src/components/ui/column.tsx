@@ -471,12 +471,17 @@ async function handleDeleteCard() {
       <Dialog
         open={isAddcardOpen}
         onOpenChange={(open) => {
+          if (isCreatingCard) return;
           setisAddcardOpen(open);
           if (open) setCardError(null);
         }}
       >
-        <DialogTrigger className="w-full rounded-xl border border-dashed border-zinc-700 px-4 py-3 text-left text-sm font-medium text-zinc-400 transition-colors hover:border-indigo-400/50 hover:bg-indigo-500/5 hover:text-indigo-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400">
-          + Add Card
+        <DialogTrigger
+          disabled={isCreatingCard}
+          aria-busy={isCreatingCard}
+          className="w-full rounded-xl border border-dashed border-zinc-700 px-4 py-3 text-left text-sm font-medium text-zinc-400 transition-colors hover:border-indigo-400/50 hover:bg-indigo-500/5 hover:text-indigo-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isCreatingCard ? "Creating card…" : "+ Add Card"}
         </DialogTrigger>
 
         <DialogContent>

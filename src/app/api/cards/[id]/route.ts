@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { Client, Databases, Account } from "node-appwrite";
-import { db, cardsId, columnsId, boardsId } from "@/models/name";
+import { AppwriteException, Client, Databases, Account, Storage } from "node-appwrite";
+import { db, cardsId, columnsId, boardsId, storageId } from "@/models/name";
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }){
    try {
@@ -220,7 +220,15 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 
     const databases = new Databases(serverClient);
 
-    const card = await databases.getDocument(db, cardsId, id);
+    let card;
+    try {
+      card = await databases.getDocument(db, cardsId, id);
+    } catch (error) {
+      if (error instanceof AppwriteException && error.code === 404) {
+        return NextResponse.json({ message: "Card already deleted" }, { status: 200 });
+      }
+      throw error;
+    }
     const column = await databases.getDocument(db, columnsId, card.columnId);
     const board = await databases.getDocument(db, boardsId, column.boardId);
     const members = Array.isArray(board.members) ? board.members : [];
@@ -241,7 +249,19 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       );
     }
 
-    await databases.deleteDocument(db, cardsId, id);
+    try {
+      await databases.deleteDocument(db, cardsId, id);
+    } catch (error) {
+      if (!(error instanceof AppwriteException) || error.code !== 404) throw error;
+    }
+
+    const storage = new Storage(serverClient);
+    const attachmentIds = Array.isArray(card.attachementsid)
+      ? card.attachementsid.filter((fileId: unknown): fileId is string => typeof fileId === "string")
+      : [];
+    await Promise.allSettled(
+      attachmentIds.map((fileId: string) => storage.deleteFile(storageId, fileId)),
+    );
     return NextResponse.json({ message: "Card deleted successfully" }, { status: 200 });
   } catch (error) {
     console.error("Error deleting card:", error);

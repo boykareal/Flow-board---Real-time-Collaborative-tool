@@ -99,6 +99,9 @@ function Column({ title, cards, columnId, boardId, setCardsData, onrename, onDel
   const [isAddcardOpen, setisAddcardOpen] = useState(false);
   const [isCreatingCard, setIsCreatingCard] = useState(false);
   const createCardLock = useRef(false);
+  const createRequestId = useRef<string | null>(null);
+  const [isDeletingCard, setIsDeletingCard] = useState(false);
+  const deleteCardLock = useRef(false);
   const [draftCard, setDraftCard] = useState<CardData | null>(null);
   const [error, seterror] = useState<string | null>(null);
   const [cardError, setCardError] = useState<string | null>(null);
@@ -121,6 +124,8 @@ const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
   formData.set("title", cardTitle.trim());
   formData.append("columnId", columnId);
   formData.append("boardId", boardId);
+  createRequestId.current ??= crypto.randomUUID();
+  formData.set("requestId", createRequestId.current);
 
   createCardLock.current = true;
   setIsCreatingCard(true);
@@ -138,7 +143,12 @@ const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
 
     const createdCard = response.data.card;
 
-    setCardsData((prevCards) => [...prevCards, createdCard]);
+    setCardsData((prevCards) =>
+      prevCards.some((card) => card.$id === createdCard.$id)
+        ? prevCards
+        : [...prevCards, createdCard],
+    );
+    createRequestId.current = null;
     form.reset();
     setisAddcardOpen(false);
   } catch (error) {
@@ -216,10 +226,14 @@ async function handleSave() {
 };
 
 async function handleDeleteCard() {
+  if (deleteCardLock.current) return;
   if (!selectedcard || !canEdit) {
     seterror("Only owners and editors can delete cards.");
     return;
   }
+
+  deleteCardLock.current = true;
+  setIsDeletingCard(true);
 
   try {
     await withFreshJWT(
@@ -243,6 +257,9 @@ async function handleDeleteCard() {
         ? error.response?.data?.error ?? "Unable to delete card."
         : "Unable to delete card.",
     );
+  } finally {
+    deleteCardLock.current = false;
+    setIsDeletingCard(false);
   }
 }
 
@@ -435,9 +452,9 @@ async function handleDeleteCard() {
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleDeleteCard}>
-                          Delete card
+                        <AlertDialogCancel disabled={isDeletingCard}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleDeleteCard} disabled={isDeletingCard}>
+                          {isDeletingCard ? "Deleting…" : "Delete card"}
                         </AlertDialogAction>
                       </AlertDialogFooter>
                     </AlertDialogContent>

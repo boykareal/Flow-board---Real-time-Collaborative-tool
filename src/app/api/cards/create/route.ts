@@ -47,6 +47,7 @@ export async function POST(request: Request) {
     const dueDate = formData.get("dueDate");
     const columnId = formData.get("columnId");
     const boardId = formData.get("boardId");
+    const requestId = formData.get("requestId");
     const assigneeId = formData.get("assigneeId");
     const attachmentValues = formData.getAll("attachments");
 
@@ -67,6 +68,13 @@ export async function POST(request: Request) {
     if (typeof boardId !== "string" || !boardId.trim()) {
       return NextResponse.json(
         { error: "Board ID is required." },
+        { status: 400 },
+      );
+    }
+
+    if (typeof requestId !== "string" || !/^[a-f0-9-]{36}$/i.test(requestId)) {
+      return NextResponse.json(
+        { error: "A valid create request ID is required." },
         { status: 400 },
       );
     }
@@ -169,6 +177,26 @@ export async function POST(request: Request) {
       );
     }
 
+    try {
+      const existingCard = await serverDatabases.getDocument(db, cardsId, requestId);
+      if (
+        existingCard.createdBy !== user.$id ||
+        existingCard.boardId !== board.$id ||
+        existingCard.columnId !== column.$id
+      ) {
+        return NextResponse.json(
+          { error: "This create request ID has already been used." },
+          { status: 409 },
+        );
+      }
+      return NextResponse.json(
+        { message: "Card already created", card: existingCard },
+        { status: 200 },
+      );
+    } catch (error) {
+      if (!(error instanceof AppwriteException) || error.code !== 404) throw error;
+    }
+
     const normalizedAssigneeId =
       typeof assigneeId === "string" ? assigneeId.trim() : "";
 
@@ -240,24 +268,51 @@ export async function POST(request: Request) {
       return memberPermissions;
     });
 
-    const card = await serverDatabases.createDocument(
-      db,
-      cardsId,
-      ID.unique(),
-      {
-        columnId: columnId.trim(),
-        boardId: column.boardId,
-        title: title.trim(),
-        description: typeof description === "string" ? description.trim() : "",
-        duedate: normalizedDueDate,
-        order,
-        labels: [],
-        assigneeId: normalizedAssigneeId,
-        createdBy: user.$id,
-        attachementsid: uploadedFileIds,
-      },
-      permissions,
-    );
+    let card;
+    try {
+      card = await serverDatabases.createDocument(
+        db,
+        cardsId,
+        requestId,
+        {
+          columnId: columnId.trim(),
+          boardId: column.boardId,
+          title: title.trim(),
+          description: typeof description === "string" ? description.trim() : "",
+          duedate: normalizedDueDate,
+          order,
+          labels: [],
+          assigneeId: normalizedAssigneeId,
+          createdBy: user.$id,
+          attachementsid: uploadedFileIds,
+        },
+        permissions,
+      );
+    } catch (createError) {
+      if (!(createError instanceof AppwriteException) || createError.code !== 409) {
+        throw createError;
+      }
+
+      const existingCard = await serverDatabases.getDocument(db, cardsId, requestId);
+      await Promise.allSettled(
+        uploadedFileIds.map((fileId) => storage.deleteFile(storageId, fileId)),
+      );
+      uploadedFileIds.length = 0;
+      if (
+        existingCard.createdBy !== user.$id ||
+        existingCard.boardId !== board.$id ||
+        existingCard.columnId !== column.$id
+      ) {
+        return NextResponse.json(
+          { error: "This create request ID has already been used." },
+          { status: 409 },
+        );
+      }
+      return NextResponse.json(
+        { message: "Card already created", card: existingCard },
+        { status: 200 },
+      );
+    }
 
     return NextResponse.json(
       { message: "Card created successfully", card },

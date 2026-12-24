@@ -1,0 +1,9 @@
+export const db: string = "flow-board-project";
+export const boardsId: string = "boards";
+export const columnsId: string = "columns";
+export const cardsId: string = "cards"
+export const commentsId: string = "Comments"
+export const storageId: string = "Storage"
+export const membersId: string = "members"
+export const profilesId: string = "profiles"
+export const invitationsId: string = "invitations"
